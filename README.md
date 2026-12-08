@@ -14,12 +14,7 @@
 
 ### 第 1 步：粘贴令牌（约 30 秒）
 
-在 WorkBuddy 已登录的电脑上运行下面这条命令，复制输出里的完整令牌（脚本会自动从历史登录备份中挑有效期最长的一个）：
-
-```bash
-python ~/.workbuddy/skills/workbuddy-daily-checkin/scripts/get_token.py --show
-```
-
+先在你自己的环境里取得 WorkBuddy 登录令牌。**本仓库的脚本不会读取你的本机凭据，令牌必须由你粘贴进来。**
 然后打开本仓库的 Secret 设置页，点 **New repository secret**：
 
 - Name 填 `WORKBUDDY_TOKEN`
@@ -29,8 +24,8 @@ python ~/.workbuddy/skills/workbuddy-daily-checkin/scripts/get_token.py --show
 设置页直达链接：`https://github.com/<你的用户名>/<本仓库名>/settings/secrets/actions`
 
 > 令牌等于你的账号凭据：只填进 Secret，不要写进任何文件、Issue 或聊天记录。
-> 若命令提示「只有加密信封登录态」，说明你的客户端版本把登录态加密存储了：此方案暂时无法取到令牌。
-> 这种情况下请先不要继续配置，等脚本更新，或使用仍保留明文登录态的机器。
+> 若你的客户端版本把登录态加密存储、不提供导出，则无法取到令牌：此方案对你不适用。
+> 这种情况请停止配置，不要尝试绕过客户端保护措施。
 
 ### 第 2 步（可选）：先试跑一次，确认令牌有效
 
@@ -69,7 +64,7 @@ python ~/.workbuddy/skills/workbuddy-daily-checkin/scripts/get_token.py --show
 
 | 日志现象 | 原因 | 怎么办 |
 |---|---|---|
-| `令牌已失效（HTTP 401）` | 令牌过期（实测约 28 天） | 重新运行第 1 步的命令，更新 Secret |
+| `令牌已失效（HTTP 401）` | 令牌过期（实测约 28 天） | 取新令牌，更新 `WORKBUDDY_TOKEN` |
 | `未读到 WORKBUDDY_TOKEN` | Secret 名称拼错或没保存 | 核对名称必须是 `WORKBUDDY_TOKEN` |
 | `本次到账 N 分，与预期 100 分不同` | 活动规则变了 | 属正常提示，积分已到账 |
 | 到点没跑 | GitHub 定时任务延迟 | 等 5–15 分钟；或手动 Run workflow |

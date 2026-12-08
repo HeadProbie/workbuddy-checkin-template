@@ -1,0 +1,5 @@
+.secrets/
+__pycache__/
+*.pyc
+report.txt
+heartbeat.txt

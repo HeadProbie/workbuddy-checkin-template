@@ -1,0 +1,89 @@
+name: WorkBuddy 每日签到
+
+# 北京时间 09:05 与 10:10 各跑一次（UTC 01:05 / 02:10）。
+# 两个时间点互为兜底：GitHub 定时任务偶发延迟或丢跑时，后一次可补上。
+# 签到接口幂等，重复执行不会重复领取、不会扣分。
+on:
+  schedule:
+    - cron: '5 1 * * *'
+    - cron: '10 2 * * *'
+  workflow_dispatch:
+    inputs:
+      check_only:
+        description: '只查询签到状态，不领取积分（试运行用）'
+        type: boolean
+        default: false
+
+env:
+  TZ: Asia/Shanghai
+
+concurrency:
+  group: workbuddy-checkin
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  checkin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # 0-4 分钟随机抖动：避开整点集中请求，降低触发风控的概率
+      - name: 随机延迟
+        run: sleep $(( RANDOM % 240 ))
+
+      - name: 执行签到
+        id: run
+        env:
+          WORKBUDDY_TOKEN: ${{ secrets.WORKBUDDY_TOKEN }}
+          WORKBUDDY_DOMAIN: ${{ vars.WORKBUDDY_DOMAIN || 'www.workbuddy.cn' }}
+          WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+          NOTIFY_ON: ${{ vars.NOTIFY_ON || 'failure' }}
+          TRAVEL_ENABLED: ${{ vars.TRAVEL_ENABLED || '1' }}
+          EXPECT_POINTS: ${{ vars.EXPECT_POINTS || '100' }}
+          CHECK_ONLY: ${{ inputs.check_only == true && '1' || '0' }}
+          CHECKIN_REPORT: report.txt
+        run: |
+          if [ -z "$WORKBUDDY_TOKEN" ]; then
+            # 模板仓库本身不执行签到，避免每天产生无意义的失败记录与提交
+            if [[ "${{ github.repository }}" == *-template ]]; then
+              echo "::notice::这是模板仓库，未配置令牌，按预期跳过。生成自己的仓库后再填 Secret。"
+              exit 0
+            fi
+            echo "::error::未读到 WORKBUDDY_TOKEN。请到 Settings → Secrets and variables → Actions 新建 Secret，名称必须为 WORKBUDDY_TOKEN"
+            exit 1
+          fi
+          python checkin.py
+
+      # 报告留存 14 天，便于核对「连续多天是否都领到」
+      - name: 上传运行报告
+        if: always() && hashFiles('report.txt') != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: checkin-report-${{ github.run_id }}
+          path: report.txt
+          retention-days: 14
+          if-no-files-found: ignore
+
+      # GitHub 会在仓库 60 天无提交时停用定时任务，这步每天写一行心跳保活。
+      # 模板仓库与失败场景不提交；continue-on-error 保证不影响签到结论。
+      - name: 心跳保活
+        if: always() && steps.run.outcome == 'success' && !endsWith(github.repository, '-template')
+        continue-on-error: true
+        run: |
+          date -u '+%Y-%m-%dT%H:%M:%SZ' > heartbeat.txt
+          git config user.name "checkin-bot"
+          git config user.email "checkin-bot@users.noreply.github.com"
+          git add heartbeat.txt
+          git diff --quiet --cached || git commit -m "chore: heartbeat $(date -u +%Y-%m-%d)"
+          git push

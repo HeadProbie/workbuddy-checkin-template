@@ -46,8 +46,6 @@ jobs:
         env:
           WORKBUDDY_TOKEN: ${{ secrets.WORKBUDDY_TOKEN }}
           WORKBUDDY_DOMAIN: ${{ vars.WORKBUDDY_DOMAIN || 'www.workbuddy.cn' }}
-          WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
-          NOTIFY_ON: ${{ vars.NOTIFY_ON || 'failure' }}
           TRAVEL_ENABLED: ${{ vars.TRAVEL_ENABLED || '1' }}
           EXPECT_POINTS: ${{ vars.EXPECT_POINTS || '100' }}
           CHECK_ONLY: ${{ inputs.check_only == true && '1' || '0' }}

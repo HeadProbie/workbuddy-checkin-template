@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-WorkBuddy 每日签到 · 云端执行版 v1.2.0
+WorkBuddy 每日签到 · 云端执行版 v1.3.0
 
 原理：签到本质是一次带登录令牌的 HTTP 请求。本脚本跑在 GitHub Actions 的
 服务器上，每天定时用仓库 Secret 里的令牌领取当日积分（默认 100 分），
 因此不需要打开电脑，也不需要每天登录 WorkBuddy 客户端。
 
 环境变量（GitHub Actions 通过 Secrets / Variables 注入）：
-  WORKBUDDY_TOKEN    必需。WorkBuddy 客户端 accessToken（只进 Secret）
+  WORKBUDDY_TOKEN    必需。WorkBuddy 登录令牌（只进 Secret）
   WORKBUDDY_DOMAIN   可选。默认 www.workbuddy.cn
-  WECOM_WEBHOOK      可选。企业微信群机器人 webhook，用于结果播报
-  NOTIFY_ON          可选。failure（默认，仅失败播报）/ always / never
   TRAVEL_ENABLED     可选。1（默认，顺带处理猫猫旅行）/ 0（只签到）
   CHECK_ONLY         可选。1 = 只查状态不领取
   EXPECT_POINTS      可选。默认 100，到账分值不同会在日志里标记异常
@@ -39,7 +37,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 STATUS_PATH = "/billing/meter/checkin-activity-status"
 CHECKIN_PATH = "/billing/meter/daily-checkin"
@@ -151,8 +149,8 @@ def do_checkin(base, token, check_only=False, retry_note=None):
 
     if st_code in (401, 403):
         res.update(status="error", action="auth_failed",
-                   msg="令牌已失效（HTTP %s），请重新运行 scripts/get_token.py --show "
-                       "并把新令牌更新到 WORKBUDDY_TOKEN 这个 Secret" % st_code)
+                   msg="令牌已失效（HTTP %s），请提供新的登录令牌并更新 WORKBUDDY_TOKEN 这个 Secret"
+                       % st_code)
         return res
     if st_code != 200:
         detail = (st_body.get("error") or st_body.get("msg") or st_body.get("raw") or "")
@@ -272,23 +270,6 @@ def travel_auto(token):
 
 
 # ---------------- 播报 ----------------
-
-def notify(summary, failed):
-    hook = os.environ.get("WECOM_WEBHOOK", "").strip()
-    mode = os.environ.get("NOTIFY_ON", "failure").strip().lower()
-    if not hook:
-        return
-    if mode == "never" or (mode == "failure" and not failed):
-        return
-    payload = {"msgtype": "text", "text": {"content": summary}}
-    try:
-        req = urllib.request.Request(hook, data=json.dumps(payload).encode("utf-8"),
-                                     method="POST")
-        req.add_header("Content-Type", "application/json")
-        urllib.request.urlopen(req, timeout=10).read()
-    except Exception:  # noqa: BLE001
-        pass  # 播报失败不影响签到结论
-
 
 # ---------------- 自测（不需要令牌） ----------------
 
@@ -420,7 +401,6 @@ def main():
             lines.append("❌ 令牌已过期，请重新从 WorkBuddy 客户端导出并更新 Secret")
             report = "\n".join(lines)
             print(report)
-            notify("WorkBuddy 签到失败：令牌已过期", True)
             return 1
         if left_days <= 5:
             lines.append("⚠️ 令牌 5 天内过期，请尽快更新 Secret")
@@ -470,11 +450,7 @@ def main():
             pass
 
     if res["status"] != "ok":
-        if not check_only:
-            notify("WorkBuddy 签到失败：%s" % res.get("msg"), True)
         return 1
-    if not check_only:
-        notify("WorkBuddy 签到完成：%s" % res.get("msg"), False)
     return 0
 
 
